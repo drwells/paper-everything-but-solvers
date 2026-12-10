@@ -223,6 +223,11 @@ flattening out everything (e.g., PRs 19794, 19803).
 
   \item What are some common operations for looping across a Triangulation?
 
+  \item How much does the cell vertex index cache save us? PR 20469 (face
+    measure) indicates that using cell vertices is \emph{much} faster than face
+    vertices. The main difference between them is that face vertices require
+    extra indexing (we have to delegate to lines) and cell vertices don't.
+
   \item Work on flattening data structures (e.g., more inplace vector) (how much
     did it actually help?). I noticed some weirdness in Triangulation when I
     tried to replace \texttt{std::array} with
@@ -300,6 +305,21 @@ flattening out everything (e.g., PRs 19794, 19803).
     much did \texttt{constexpr}ification help?).
 \end{enumerate}
 
+Findings:
+\begin{enumerate}
+  \item Check for RVO: we weren't doing this in the function which extracts line
+    indices and orientations. Adding it (a three-line change) made that function
+    about 15\% faster.
+
+  \item From the \texttt{extract\_dofs} benchmark: adding more DoFs (e.g., going
+    from 27 to 81 via \texttt{FESystem}) doesn't really impact runtime that much
+    (5.35 billion to 5.65 billion instructions, as measured by perf)
+
+  \item Roughly half the cost is in things per cell (extracting line indices and
+    orientations, vertex indices, etc) which are independent of the DoFs. The
+    other half is internal DoF access functions.
+\end{enumerate}
+
 % main text bibliography:
 \renewcommand\refname{REFERENCES}
 \bibliographystyle{plain}
@@ -315,3 +335,12 @@ flattening out everything (e.g., PRs 19794, 19803).
 
 %% Interesting point: not using the full ghost layer reduces the number of
 %% ghosts by 3-5x (a layer around 20% of all cells is not small in 3d!)
+
+
+
+%% TODO
+%%
+%% - use callgrind --dump-instr=yes to see the instructions!
+%%
+%% - possible lead: how do we actually extract DoFs? are there shortcuts for
+%%   vertices or low-order elements?
